@@ -21,8 +21,10 @@ var (
 	subTests         = []func(t *testing.T, api secretcache.SecretsManagerAPIClient) string{
 		integTest_getSecretBinary,
 		integTest_getSecretBinaryWithStage,
+		integTest_getSecretBinaryWithConfiguredStage,
 		integTest_getSecretString,
 		integTest_getSecretStringWithStage,
+		integTest_getSecretStringWithConfiguredStage,
 		integTest_getSecretStringWithTTL,
 		integTest_getSecretStringNoSecret,
 	}
@@ -230,6 +232,51 @@ func integTest_getSecretBinaryWithStage(t *testing.T, api secretcache.SecretsMan
 	return *createResult.ARN
 }
 
+// Checks that GetSecretBinary, called without a stage, returns the version for the
+// cache's configured VersionStage (AWSPREVIOUS here) instead of AWSCURRENT.
+func integTest_getSecretBinaryWithConfiguredStage(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	previousStageCache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = api },
+		func(c *secretcache.Cache) { c.CacheConfig.VersionStage = "AWSPREVIOUS" },
+	)
+
+	secretBinary := []byte{0, 1, 1, 0, 0, 1, 1, 0}
+	createResult, err := createSecret("getSecretBinaryWithConfiguredStage", nil, secretBinary, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret \"getSecretBinaryWithConfiguredStage\" ERROR: %s", err)
+		return ""
+	}
+
+	updatedSecretBinary := []byte{1, 0, 0, 1, 1, 0, 0, 1}
+	updatedRequestToken := generateRandString(32)
+	_, err = api.UpdateSecret(
+		context.TODO(),
+		&secretsmanager.UpdateSecretInput{
+			SecretId:           createResult.ARN,
+			SecretBinary:       updatedSecretBinary,
+			ClientRequestToken: &updatedRequestToken,
+		})
+
+	if err != nil {
+		t.Errorf("Failed to update secret: \"%s\" ERROR: %s", *createResult.ARN, err)
+		return *createResult.ARN
+	}
+
+	resultBinary, err := previousStageCache.GetSecretBinary(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	if !bytes.Equal(resultBinary, secretBinary) {
+		t.Error("Expected and result binary not the same")
+	}
+
+	return *createResult.ARN
+}
+
 func integTest_getSecretString(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
 	cache, _ := secretcache.New(
 		func(c *secretcache.Cache) { c.Client = api },
@@ -304,6 +351,51 @@ func integTest_getSecretStringWithStage(t *testing.T, api secretcache.SecretsMan
 
 	if resultString != updatedSecretString {
 		t.Errorf("Expected and result secret string are different - \"%s\", \"%s\"", updatedSecretString, resultString)
+	}
+
+	return *createResult.ARN
+}
+
+// Checks that GetSecretString, called without a stage, returns the version for the
+// cache's configured VersionStage (AWSPREVIOUS here) instead of AWSCURRENT.
+func integTest_getSecretStringWithConfiguredStage(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	previousStageCache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = api },
+		func(c *secretcache.Cache) { c.CacheConfig.VersionStage = "AWSPREVIOUS" },
+	)
+
+	secretString := "This is a secret string"
+	createResult, err := createSecret("getSecretStringWithConfiguredStage", &secretString, nil, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret: \"getSecretStringWithConfiguredStage\" ERROR: %s", err)
+		return ""
+	}
+
+	updatedSecretString := "This is v2 secret string"
+	updatedRequestToken := generateRandString(32)
+	_, err = api.UpdateSecret(
+		context.TODO(),
+		&secretsmanager.UpdateSecretInput{
+			SecretId:           createResult.ARN,
+			SecretString:       &updatedSecretString,
+			ClientRequestToken: &updatedRequestToken,
+		})
+
+	if err != nil {
+		t.Errorf("Failed to update secret: \"%s\" ERROR: %s", *createResult.ARN, err)
+		return *createResult.ARN
+	}
+
+	resultString, err := previousStageCache.GetSecretString(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	if resultString != secretString {
+		t.Errorf("Expected and result secret string are different - \"%s\", \"%s\"", secretString, resultString)
 	}
 
 	return *createResult.ARN
