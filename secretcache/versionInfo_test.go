@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aws/aws-secretsmanager-caching-go/v2/secretcache"
+	"github.com/aws/aws-secretsmanager-caching-go/v3/secretcache"
 )
 
 // The only version form this module releases.

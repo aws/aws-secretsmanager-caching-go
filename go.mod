@@ -1,4 +1,4 @@
-module github.com/aws/aws-secretsmanager-caching-go/v2
+module github.com/aws/aws-secretsmanager-caching-go/v3
 
 go 1.24
 
