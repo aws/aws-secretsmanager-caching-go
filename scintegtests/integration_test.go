@@ -95,10 +95,9 @@ func getPrevRunSecrets(secretsManagerClient secretcache.SecretsManagerAPIClient)
 		}
 
 		for _, secret := range resp.SecretList {
-			var name []byte
-			copy(name, *secret.Name)
-			match, _ := regexp.Match(testSecretNamePrefix, name)
-			if match && secret.LastChangedDate.Before(twoDaysAgo) && secret.LastAccessedDate.Before(twoDaysAgo) {
+			match, _ := regexp.MatchString(testSecretNamePrefix, *secret.Name)
+			if match && secret.LastChangedDate != nil && secret.LastChangedDate.Before(twoDaysAgo) &&
+				(secret.LastAccessedDate == nil || secret.LastAccessedDate.Before(twoDaysAgo)) {
 				secretNames = append(secretNames, *secret.ARN)
 			}
 		}
