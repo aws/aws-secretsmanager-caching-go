@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"math/rand"
-	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,7 +82,6 @@ func getPrevRunSecrets(secretsManagerClient secretcache.SecretsManagerAPIClient)
 	var nextToken *string
 	var secretNames []string
 	twoDaysAgo := time.Now().Add(-(48 * time.Hour))
-	testSecretNamePrefix := "^" + secretNamePrefix + ".+"
 
 	for {
 		resp, err := secretsManagerClient.ListSecrets(
@@ -95,10 +94,9 @@ func getPrevRunSecrets(secretsManagerClient secretcache.SecretsManagerAPIClient)
 		}
 
 		for _, secret := range resp.SecretList {
-			var name []byte
-			copy(name, *secret.Name)
-			match, _ := regexp.Match(testSecretNamePrefix, name)
-			if match && secret.LastChangedDate.Before(twoDaysAgo) && secret.LastAccessedDate.Before(twoDaysAgo) {
+			match := strings.HasPrefix(*secret.Name, secretNamePrefix)
+			if match && secret.LastChangedDate != nil && secret.LastChangedDate.Before(twoDaysAgo) &&
+				(secret.LastAccessedDate == nil || secret.LastAccessedDate.Before(twoDaysAgo)) {
 				secretNames = append(secretNames, *secret.ARN)
 			}
 		}
