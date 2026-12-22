@@ -27,6 +27,7 @@ var (
 		integTest_getSecretStringWithConfiguredStage,
 		integTest_getSecretStringWithTTL,
 		integTest_getSecretStringNoSecret,
+		integTest_getSecretStringWithZeroMaxCacheSize,
 	}
 )
 
@@ -489,4 +490,38 @@ func integTest_getSecretStringNoSecret(t *testing.T, api secretcache.SecretsMana
 	}
 
 	return ""
+}
+
+func integTest_getSecretStringWithZeroMaxCacheSize(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	config := secretcache.CacheConfig{CacheItemTTL: secretcache.DefaultCacheItemTTL}
+	cache, err := secretcache.New(
+		func(c *secretcache.Cache) { c.CacheConfig = config },
+		func(c *secretcache.Cache) { c.Client = api },
+	)
+
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+
+	secretString := "This is a secret"
+	createResult, err := createSecret("getSecretStringWithZeroMaxCacheSize", &secretString, nil, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret: \"getSecretStringWithZeroMaxCacheSize\" ERROR: %s", err)
+		return ""
+	}
+
+	resultString, err := cache.GetSecretString(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	if secretString != resultString {
+		t.Errorf("Expected and result secret string are different - \"%s\", \"%s\"", secretString, resultString)
+	}
+
+	return *createResult.ARN
 }

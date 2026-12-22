@@ -52,6 +52,16 @@ func New(optFns ...func(*Cache)) (*Cache, error) {
 		optFn(cache)
 	}
 
+	if cache.MaxCacheSize == 0 {
+		cache.MaxCacheSize = DefaultMaxCacheSize
+	} else if cache.MaxCacheSize < 0 {
+		return nil, &InvalidConfigError{
+			baseError{
+				Message: "cannot set negative max cache size on cache",
+			},
+		}
+	}
+
 	//Initialise lru cache
 	cache.lru = newLRUCache(cache.MaxCacheSize)
 
