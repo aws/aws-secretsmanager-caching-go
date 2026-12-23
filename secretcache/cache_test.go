@@ -271,6 +271,35 @@ func TestGetSecretBinaryRefresh(t *testing.T) {
 	}
 }
 
+func TestGetSecretBinaryReturnsCopy(t *testing.T) {
+	mockClient, secretId, _ := newMockedClientWithDummyResults()
+	secretBinary := []byte{0, 1, 1, 1, 1, 1, 0, 0}
+	mockClient.MockedGetResult.SecretString = nil
+	mockClient.MockedGetResult.SecretBinary = bytes.Clone(secretBinary)
+
+	secretCache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = &mockClient },
+	)
+
+	result, err := secretCache.GetSecretBinary(secretId)
+
+	if err != nil {
+		t.Fatalf("Unexpected error - %s", err.Error())
+	}
+
+	clear(result)
+
+	result, err = secretCache.GetSecretBinary(secretId)
+
+	if err != nil {
+		t.Fatalf("Unexpected error - %s", err.Error())
+	}
+
+	if !bytes.Equal(result, secretBinary) {
+		t.Fatalf("Expected cached secret binary to be unchanged after modifying returned slice")
+	}
+}
+
 func TestGetSecretStringWithStage(t *testing.T) {
 	mockClient, secretId, secretString := newMockedClientWithDummyResults()
 

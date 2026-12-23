@@ -22,6 +22,7 @@ var (
 		integTest_getSecretBinary,
 		integTest_getSecretBinaryWithStage,
 		integTest_getSecretBinaryWithConfiguredStage,
+		integTest_getSecretBinaryReturnsCopy,
 		integTest_getSecretString,
 		integTest_getSecretStringWithStage,
 		integTest_getSecretStringWithConfiguredStage,
@@ -270,6 +271,42 @@ func integTest_getSecretBinaryWithConfiguredStage(t *testing.T, api secretcache.
 
 	if !bytes.Equal(resultBinary, secretBinary) {
 		t.Error("Expected and result binary not the same")
+	}
+
+	return *createResult.ARN
+}
+
+func integTest_getSecretBinaryReturnsCopy(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	cache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = api },
+	)
+
+	secretBinary := []byte{0, 1, 1, 0, 0, 1, 1, 0}
+	createResult, err := createSecret("getSecretBinaryReturnsCopy", nil, secretBinary, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret \"getSecretBinaryReturnsCopy\" ERROR: %s", err)
+		return ""
+	}
+
+	resultBinary, err := cache.GetSecretBinary(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	clear(resultBinary)
+
+	resultBinary, err = cache.GetSecretBinary(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	if !bytes.Equal(resultBinary, secretBinary) {
+		t.Error("Expected cached binary to be unchanged after modifying returned binary")
 	}
 
 	return *createResult.ARN
