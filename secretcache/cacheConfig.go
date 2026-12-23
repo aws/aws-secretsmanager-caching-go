@@ -23,6 +23,7 @@ const (
 type CacheConfig struct {
 	//The maximum number of cached secrets to maintain before evicting secrets that
 	//have not been accessed recently.
+	//0 uses DefaultMaxCacheSize; a negative value makes New return an InvalidConfigError.
 	MaxCacheSize int
 
 	//The number of nanoseconds that a cached item is considered valid before
