@@ -28,7 +28,7 @@ import (
 // Cache client for AWS Secrets Manager secrets.
 type Cache struct {
 	lru *lruCache
-	// mux makes the get, put, get in getCachedSecret one step.
+	// mux stops other goroutines evicting a new item before getCachedSecret returns it.
 	mux sync.Mutex
 	CacheConfig
 	Client SecretsManagerAPIClient
