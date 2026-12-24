@@ -74,6 +74,7 @@ func TestMaxCacheSize(t *testing.T) {
 	}
 }
 
+// Regression: a concurrent insert must not evict a new item before getCachedSecret returns it.
 func TestGetSecretStringConcurrentEviction(t *testing.T) {
 	mockClient, _, secretString := newMockedClientWithDummyResults()
 	secretCache, _ := secretcache.New(

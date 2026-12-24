@@ -15,6 +15,7 @@ package secretcache_test
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -29,8 +30,8 @@ type mockSecretsManagerClient struct {
 	MockedDescribeResult    *secretsmanager.DescribeSecretOutput
 	GetSecretValueErr       error
 	DescribeSecretErr       error
-	GetSecretValueCallCount int
-	DescribeSecretCallCount int
+	GetSecretValueCallCount int64
+	DescribeSecretCallCount int64
 }
 
 // Initialises a mock Client with dummy outputs for GetSecretValue and DescribeSecret APIs
@@ -70,7 +71,7 @@ func newMockedClientWithDummyResults() (mockSecretsManagerClient, string, string
 
 // Overrides the interface method to return dummy result.
 func (m *mockSecretsManagerClient) GetSecretValue(context context.Context, input *secretsmanager.GetSecretValueInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.GetSecretValueOutput, error) {
-	m.GetSecretValueCallCount++
+	atomic.AddInt64(&m.GetSecretValueCallCount, 1)
 
 	if m.GetSecretValueErr != nil {
 		return nil, m.GetSecretValueErr
@@ -81,7 +82,7 @@ func (m *mockSecretsManagerClient) GetSecretValue(context context.Context, input
 
 // Overrides the interface method to return dummy result.
 func (m *mockSecretsManagerClient) DescribeSecret(context context.Context, input *secretsmanager.DescribeSecretInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.DescribeSecretOutput, error) {
-	m.DescribeSecretCallCount++
+	atomic.AddInt64(&m.DescribeSecretCallCount, 1)
 
 	if m.DescribeSecretErr != nil {
 		return nil, m.DescribeSecretErr
