@@ -17,6 +17,7 @@ package secretcache
 
 import (
 	"context"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -27,6 +28,8 @@ import (
 // Cache client for AWS Secrets Manager secrets.
 type Cache struct {
 	lru *lruCache
+	// mux makes the get, put, get in getCachedSecret one step.
+	mux sync.Mutex
 	CacheConfig
 	Client SecretsManagerAPIClient
 }
@@ -84,6 +87,9 @@ func New(optFns ...func(*Cache)) (*Cache, error) {
 // getCachedSecret gets a cached secret for the given secret identifier.
 // Returns cached secret item.
 func (c *Cache) getCachedSecret(secretId string) *secretCacheItem {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
 	lruValue, found := c.lru.get(secretId)
 
 	if !found {

@@ -16,6 +16,8 @@ package secretcache_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,6 +72,35 @@ func TestMaxCacheSize(t *testing.T) {
 	if err != nil || secretCache.MaxCacheSize != 1 {
 		t.Fatalf("Unexpected error or max cache size on max cache size of 1")
 	}
+}
+
+func TestGetSecretStringConcurrentEviction(t *testing.T) {
+	mockClient, _, secretString := newMockedClientWithDummyResults()
+	secretCache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = &mockClient },
+		func(c *secretcache.Cache) { c.MaxCacheSize = 1 },
+	)
+
+	var wg sync.WaitGroup
+
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			for j := 0; j < 1000; j++ {
+				result, err := secretCache.GetSecretString(fmt.Sprintf("secret-%d-%d", i, j))
+
+				if err != nil || result != secretString {
+					t.Errorf("Unexpected error or secret string - %v, \"%s\"", err, result)
+					return
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
 }
 
 func TestGetSecretString(t *testing.T) {
