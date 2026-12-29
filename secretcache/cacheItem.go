@@ -145,7 +145,12 @@ func (ci *secretCacheItem) refreshNow(ctx context.Context) {
 		}
 	}
 
-	time.Sleep(time.Duration(sleep))
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(time.Duration(sleep)):
+	}
+
 	ci.refresh(ctx)
 }
 
