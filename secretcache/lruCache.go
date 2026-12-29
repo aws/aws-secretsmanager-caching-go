@@ -74,6 +74,32 @@ func (l *lruCache) putIfAbsent(key string, data interface{}) bool {
 		return false
 	}
 
+	l.insert(key, data)
+
+	return true
+}
+
+// getOrPut gets the cached data for the given key, first putting the given data in the cache if the key is absent.
+// Both steps run under one lock, so another goroutine can't evict the data before it is returned.
+func (l *lruCache) getOrPut(key string, data interface{}) interface{} {
+	l.mux.Lock()
+	defer l.mux.Unlock()
+
+	item, found := l.cacheMap[key]
+
+	if found {
+		l.updateHead(item)
+		return item.data
+	}
+
+	l.insert(key, data)
+
+	return data
+}
+
+// insert puts a new lruItem at the head of the linked list. The caller must hold l.mux.
+// If cache size is over max allowed size, removes the tail item from cache.
+func (l *lruCache) insert(key string, data interface{}) {
 	item := &lruItem{key: key, data: data}
 	l.cacheMap[key] = item
 
@@ -85,8 +111,6 @@ func (l *lruCache) putIfAbsent(key string, data interface{}) bool {
 		l.unlink(l.tail)
 		l.cacheSize--
 	}
-
-	return true
 }
 
 // updateHead updates head of the linked list to be the input lruItem.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,8 @@ var (
 		integTest_getSecretStringWithConfiguredStage,
 		integTest_getSecretStringWithTTL,
 		integTest_getSecretStringNoSecret,
+		integTest_getSecretStringWithZeroMaxCacheSize,
+		integTest_getSecretStringConcurrentEviction,
 	}
 )
 
@@ -489,4 +492,87 @@ func integTest_getSecretStringNoSecret(t *testing.T, api secretcache.SecretsMana
 	}
 
 	return ""
+}
+
+func integTest_getSecretStringWithZeroMaxCacheSize(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	config := secretcache.CacheConfig{CacheItemTTL: secretcache.DefaultCacheItemTTL}
+	cache, err := secretcache.New(
+		func(c *secretcache.Cache) { c.CacheConfig = config },
+		func(c *secretcache.Cache) { c.Client = api },
+	)
+
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+
+	secretString := "This is a secret"
+	createResult, err := createSecret("getSecretStringWithZeroMaxCacheSize", &secretString, nil, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret: \"getSecretStringWithZeroMaxCacheSize\" ERROR: %s", err)
+		return ""
+	}
+
+	resultString, err := cache.GetSecretString(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	if secretString != resultString {
+		t.Errorf("Expected and result secret string are different - \"%s\", \"%s\"", secretString, resultString)
+	}
+
+	return *createResult.ARN
+}
+
+func integTest_getSecretStringConcurrentEviction(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	cache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = api },
+		func(c *secretcache.Cache) { c.MaxCacheSize = 1 },
+	)
+	secretStrings := []string{"This is secret a", "This is secret b"}
+	createResultA, err := createSecret("getSecretStringConcurrentEvictionA", &secretStrings[0], nil, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret: \"getSecretStringConcurrentEvictionA\" ERROR: %s", err)
+		return ""
+	}
+
+	createResultB, err := createSecret("getSecretStringConcurrentEvictionB", &secretStrings[1], nil, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret: \"getSecretStringConcurrentEvictionB\" ERROR: %s", err)
+		return *createResultA.ARN
+	}
+
+	defer performDelete(&[]string{*createResultB.ARN}, api, true)
+
+	secretIds := []string{*createResultA.ARN, *createResultB.ARN}
+	var wg sync.WaitGroup
+
+	// With MaxCacheSize 1, each read of the other secret evicts the cached one.
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			for j := 0; j < 10; j++ {
+				k := (i + j) % 2
+				resultString, err := cache.GetSecretString(secretIds[k])
+
+				if err != nil || resultString != secretStrings[k] {
+					t.Errorf("Unexpected error or secret string - %v, \"%s\"", err, resultString)
+					return
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
+
+	return *createResultA.ARN
 }
