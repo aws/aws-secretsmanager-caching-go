@@ -245,6 +245,44 @@ func TestWallClockReset_RefreshNow_DoesNotBlock(t *testing.T) {
 	}
 }
 
+// refreshNow must stop waiting when ctx is done, even on the error path where it waits until nextRefreshTime.
+func TestRefreshNow_ContextCancelled_DoesNotBlock(t *testing.T) {
+	callCount := 0
+	failingClient := &failingDummyClient{describeCallCount: &callCount}
+
+	cacheItem := secretCacheItem{
+		versions: newLRUCache(10),
+		cacheObject: &cacheObject{
+			secretId: "dummy-secret-name",
+			client:   failingClient,
+			err:      errors.New("previous API failure"),
+		},
+		nextRefreshTime: time.Now().Add(time.Hour),
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		cacheItem.refreshNow(ctx)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("refreshNow blocked longer than 2 seconds after ctx was done")
+	}
+
+	if callCount != 0 {
+		t.Fatalf("Expected no DescribeSecret call after ctx was done, got %d", callCount)
+	}
+
+	if !cacheItem.refreshNeeded {
+		t.Fatalf("Expected refreshNeeded to stay true so the next read refreshes")
+	}
+}
+
 // Wall clock fallback catches staleness when monotonic clock freezes (macOS sleep).
 func TestDualCheck_WallClockFallback_MonotonicFrozen(t *testing.T) {
 	clock := newFakeClock()

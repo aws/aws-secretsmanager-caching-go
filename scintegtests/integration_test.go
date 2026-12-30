@@ -31,6 +31,7 @@ var (
 		integTest_getSecretStringNoSecret,
 		integTest_getSecretStringWithZeroMaxCacheSize,
 		integTest_getSecretStringConcurrentEviction,
+		integTest_refreshNowWithContextCancelled,
 	}
 )
 
@@ -612,4 +613,46 @@ func integTest_getSecretStringConcurrentEviction(t *testing.T, api secretcache.S
 	wg.Wait()
 
 	return *createResultA.ARN
+}
+
+func integTest_refreshNowWithContextCancelled(t *testing.T, api secretcache.SecretsManagerAPIClient) string {
+	cache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = api },
+	)
+	secretString := "This is a secret"
+	createResult, err := createSecret("refreshNowWithContextCancelled", &secretString, nil, api)
+
+	if err != nil {
+		t.Errorf("Failed to create secret: \"refreshNowWithContextCancelled\" ERROR: %s", err)
+		return ""
+	}
+
+	if _, err = cache.GetSecretString(*createResult.ARN); err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	// RefreshNow waits 2.5 to 5 seconds before refreshing, so returning sooner shows the cancel stopped the wait.
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	cache.RefreshNowWithContext(ctx, *createResult.ARN)
+
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("Expected RefreshNowWithContext to return when ctx is done, took %s", elapsed)
+	}
+
+	resultString, err := cache.GetSecretString(*createResult.ARN)
+
+	if err != nil {
+		t.Error(err)
+		return *createResult.ARN
+	}
+
+	if secretString != resultString {
+		t.Errorf("Expected and result secret string are different - \"%s\", \"%s\"", secretString, resultString)
+	}
+
+	return *createResult.ARN
 }
