@@ -16,6 +16,7 @@
 package secretcache
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/aws/aws-sdk-go-v2/aws/middleware"
@@ -164,7 +165,7 @@ func (c *Cache) GetSecretBinaryWithStageWithContext(ctx context.Context, secretI
 		}
 	}
 
-	return getSecretValueOutput.SecretBinary, nil
+	return bytes.Clone(getSecretValueOutput.SecretBinary), nil
 }
 
 // Method to force the refresh of a secret inside the cache
