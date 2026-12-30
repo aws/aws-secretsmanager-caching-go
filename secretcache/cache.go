@@ -16,6 +16,7 @@
 package secretcache
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/aws/aws-sdk-go-v2/aws/middleware"
@@ -52,6 +53,16 @@ func New(optFns ...func(*Cache)) (*Cache, error) {
 		optFn(cache)
 	}
 
+	if cache.MaxCacheSize == 0 {
+		cache.MaxCacheSize = DefaultMaxCacheSize
+	} else if cache.MaxCacheSize < 0 {
+		return nil, &InvalidConfigError{
+			baseError{
+				Message: "cannot set negative max cache size on cache",
+			},
+		}
+	}
+
 	//Initialise lru cache
 	cache.lru = newLRUCache(cache.MaxCacheSize)
 
@@ -78,8 +89,7 @@ func (c *Cache) getCachedSecret(secretId string) *secretCacheItem {
 
 	if !found {
 		cacheItem := newSecretCacheItem(c.CacheConfig, c.Client, secretId)
-		c.lru.putIfAbsent(secretId, &cacheItem)
-		lruValue, _ = c.lru.get(secretId)
+		lruValue = c.lru.getOrPut(secretId, &cacheItem)
 	}
 
 	secretCacheItem, _ := lruValue.(*secretCacheItem)
@@ -155,7 +165,7 @@ func (c *Cache) GetSecretBinaryWithStageWithContext(ctx context.Context, secretI
 		}
 	}
 
-	return getSecretValueOutput.SecretBinary, nil
+	return bytes.Clone(getSecretValueOutput.SecretBinary), nil
 }
 
 // Method to force the refresh of a secret inside the cache

@@ -16,6 +16,8 @@ package secretcache_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +31,108 @@ func TestInstantiatesClient(t *testing.T) {
 
 	if err != nil || secretCache.Client == nil {
 		t.Fatalf("Failed to instantiate default Client")
+	}
+}
+
+func TestMaxCacheSize(t *testing.T) {
+	_, err := secretcache.New(
+		func(c *secretcache.Cache) { c.MaxCacheSize = -1 },
+	)
+
+	var invalidConfigErr *secretcache.InvalidConfigError
+	if !errors.As(err, &invalidConfigErr) {
+		t.Fatalf("Expected InvalidConfigError due to negative max cache size, got %v", err)
+	}
+
+	mockClient, secretId, secretString := newMockedClientWithDummyResults()
+	config := secretcache.CacheConfig{CacheItemTTL: secretcache.DefaultCacheItemTTL}
+	secretCache, err := secretcache.New(
+		func(c *secretcache.Cache) { c.CacheConfig = config },
+		func(c *secretcache.Cache) { c.Client = &mockClient },
+	)
+
+	if err != nil || secretCache.MaxCacheSize != secretcache.DefaultMaxCacheSize {
+		t.Fatalf("Expected default max cache size on zero max cache size")
+	}
+
+	result, err := secretCache.GetSecretString(secretId)
+
+	if err != nil {
+		t.Fatalf("Unexpected error - %s", err.Error())
+	}
+
+	if result != secretString {
+		t.Fatalf("Expected and result secret string are different - \"%s\", \"%s\"", secretString, result)
+	}
+
+	secretCache, err = secretcache.New(
+		func(c *secretcache.Cache) { c.MaxCacheSize = 1 },
+	)
+
+	if err != nil || secretCache.MaxCacheSize != 1 {
+		t.Fatalf("Unexpected error or max cache size on max cache size of 1")
+	}
+}
+
+// Regression: a concurrent insert must not evict a new item before getCachedSecret returns it.
+func TestGetSecretStringConcurrentEviction(t *testing.T) {
+	mockClient, _, secretString := newMockedClientWithDummyResults()
+	secretCache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = &mockClient },
+		func(c *secretcache.Cache) { c.MaxCacheSize = 1 },
+	)
+
+	var wg sync.WaitGroup
+
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			for j := 0; j < 1000; j++ {
+				result, err := secretCache.GetSecretString(fmt.Sprintf("secret-%d-%d", i, j))
+
+				if err != nil || result != secretString {
+					t.Errorf("Unexpected error or secret string - %v, \"%s\"", err, result)
+					return
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
+}
+
+// Concurrent first reads of one secret must share one cache item, so DescribeSecret runs once.
+func TestGetSecretStringConcurrentSameSecret(t *testing.T) {
+	for round := 0; round < 100; round++ {
+		mockClient, secretId, secretString := newMockedClientWithDummyResults()
+		secretCache, _ := secretcache.New(
+			func(c *secretcache.Cache) { c.Client = &mockClient },
+		)
+
+		var wg sync.WaitGroup
+
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+
+			go func() {
+				defer wg.Done()
+
+				result, err := secretCache.GetSecretString(secretId)
+
+				if err != nil || result != secretString {
+					t.Errorf("Unexpected error or secret string - %v, \"%s\"", err, result)
+				}
+			}()
+		}
+
+		wg.Wait()
+
+		if mockClient.DescribeSecretCallCount != 1 {
+			t.Fatalf("Expected DescribeSecret to be called once, was called - \"%d\" times", mockClient.DescribeSecretCallCount)
+		}
 	}
 }
 
@@ -268,6 +372,35 @@ func TestGetSecretBinaryRefresh(t *testing.T) {
 		if !bytes.Equal(result, secretBinary) {
 			t.Fatalf("Expected and result secret binary are different")
 		}
+	}
+}
+
+func TestGetSecretBinaryReturnsCopy(t *testing.T) {
+	mockClient, secretId, _ := newMockedClientWithDummyResults()
+	secretBinary := []byte{0, 1, 1, 1, 1, 1, 0, 0}
+	mockClient.MockedGetResult.SecretString = nil
+	mockClient.MockedGetResult.SecretBinary = bytes.Clone(secretBinary)
+
+	secretCache, _ := secretcache.New(
+		func(c *secretcache.Cache) { c.Client = &mockClient },
+	)
+
+	result, err := secretCache.GetSecretBinary(secretId)
+
+	if err != nil {
+		t.Fatalf("Unexpected error - %s", err.Error())
+	}
+
+	clear(result)
+
+	result, err = secretCache.GetSecretBinary(secretId)
+
+	if err != nil {
+		t.Fatalf("Unexpected error - %s", err.Error())
+	}
+
+	if !bytes.Equal(result, secretBinary) {
+		t.Fatalf("Expected cached secret binary to be unchanged after modifying returned slice")
 	}
 }
 

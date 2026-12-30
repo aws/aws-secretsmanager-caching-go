@@ -74,6 +74,32 @@ func TestGet(t *testing.T) {
 	}
 }
 
+func TestGetOrPut(t *testing.T) {
+	lruCache := newLRUCache(2)
+
+	if data := lruCache.getOrPut("a", 1); data != 1 {
+		t.Fatalf("Expected new data 1 for absent key, got %v", data)
+	}
+
+	lruCache.getOrPut("b", 2)
+
+	if data := lruCache.getOrPut("a", 3); data != 1 {
+		t.Fatalf("Expected cached data 1 for present key, got %v", data)
+	}
+
+	if data := lruCache.getOrPut("c", 4); data != 4 {
+		t.Fatalf("Expected new data 4 after eviction, got %v", data)
+	}
+
+	if _, found := lruCache.get("a"); !found {
+		t.Fatalf("Expected recently used key a to stay in cache")
+	}
+
+	if _, found := lruCache.get("b"); found || lruCache.cacheSize != 2 {
+		t.Fatalf("Expected least recently used key b evicted and cache size 2, got size %d", lruCache.cacheSize)
+	}
+}
+
 func TestLRUCacheMax(t *testing.T) {
 	lruCache := newLRUCache(10)
 	for i := 0; i <= 100; i++ {
