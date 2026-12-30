@@ -18,38 +18,6 @@ import (
 	"testing"
 )
 
-func TestPutIfAbsent(t *testing.T) {
-
-	lruCache := newLRUCache(DefaultMaxCacheSize)
-	key := "some-key"
-	data := 42
-	addedToCache := lruCache.putIfAbsent(key, data)
-
-	if !addedToCache {
-		t.Fatalf("Failed initial add to cache")
-	}
-
-	addedToCache = lruCache.putIfAbsent(key, data*2)
-
-	if addedToCache {
-		t.Fatalf("Should have failed second add to cache")
-	}
-
-	retrievedItem, found := lruCache.cacheMap[key]
-
-	if !found {
-		t.Fatalf("Did not find expected entry in cache")
-	}
-
-	if (*retrievedItem).data != data {
-		t.Fatalf("Expected data %d did not match retrieved data %d", data, (*retrievedItem).data)
-	}
-
-	if lruCache.cacheSize != 1 {
-		t.Fatalf("Expected cache size to be 1")
-	}
-}
-
 func TestGet(t *testing.T) {
 	lruCache := newLRUCache(DefaultMaxCacheSize)
 	key := "some-key"
@@ -61,7 +29,7 @@ func TestGet(t *testing.T) {
 		t.Fatalf("Did not expect entry in cache")
 	}
 
-	lruCache.putIfAbsent(key, data)
+	lruCache.getOrPut(key, data)
 
 	retrievedData, found := lruCache.get(key)
 
@@ -103,7 +71,7 @@ func TestGetOrPut(t *testing.T) {
 func TestLRUCacheMax(t *testing.T) {
 	lruCache := newLRUCache(10)
 	for i := 0; i <= 100; i++ {
-		lruCache.putIfAbsent(strconv.Itoa(i), i)
+		lruCache.getOrPut(strconv.Itoa(i), i)
 	}
 
 	for i := 0; i <= 90; i++ {
@@ -131,7 +99,7 @@ func TestLRUCacheEmpty(t *testing.T) {
 func TestLRUCacheRecent(t *testing.T) {
 	lruCache := newLRUCache(10)
 	for i := 0; i <= 100; i++ {
-		lruCache.putIfAbsent(strconv.Itoa(i), i)
+		lruCache.getOrPut(strconv.Itoa(i), i)
 		lruCache.get("0")
 	}
 
@@ -157,7 +125,7 @@ func TestLRUCacheZero(t *testing.T) {
 
 	for i := 0; i <= 100; i++ {
 		strI := strconv.Itoa(i)
-		lruCache.putIfAbsent(strI, i)
+		lruCache.getOrPut(strI, i)
 		if _, found := lruCache.get(strI); found {
 			t.Fatalf("Found unexpected val in cache - %d", i)
 		}
@@ -175,7 +143,7 @@ func TestLRUCacheOne(t *testing.T) {
 
 	for i := 0; i <= 100; i++ {
 		strI := strconv.Itoa(i)
-		lruCache.putIfAbsent(strI, i)
+		lruCache.getOrPut(strI, i)
 		if val, found := lruCache.get(strI); !found || i != val.(int) {
 			t.Fatalf("Expected to find val in cache - %d", i)
 		}
@@ -190,7 +158,7 @@ func TestLRUCacheOne(t *testing.T) {
 
 func TestConcurrentAccess(t *testing.T) {
 	cache := newLRUCache(1)
-	cache.putIfAbsent("key", "value")
+	cache.getOrPut("key", "value")
 
 	failed := make(chan bool)
 
@@ -229,6 +197,6 @@ func TestConcurrentMutations(t *testing.T) {
 
 func mutator(cache *lruCache, n int, key string) {
 	for i := 0; i < n; i++ {
-		cache.putIfAbsent(key, i)
+		cache.getOrPut(key, i)
 	}
 }
