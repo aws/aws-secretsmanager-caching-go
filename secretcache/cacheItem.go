@@ -125,8 +125,7 @@ func (ci *secretCacheItem) getVersion(versionStage string) (*cacheVersion, bool)
 
 	if !cachedValueFound {
 		cacheVersion := newCacheVersion(ci.config, ci.client, ci.secretId, versionId)
-		ci.versions.putIfAbsent(versionId, &cacheVersion)
-		cachedValue, _ = ci.versions.get(versionId)
+		cachedValue = ci.versions.getOrPut(versionId, &cacheVersion)
 	}
 
 	secretCacheVersion, _ := cachedValue.(*cacheVersion)
